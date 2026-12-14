@@ -109,3 +109,7 @@ General redeploy process:
 - TypeScript strict mode
 - Single quotes, no semicolons
 - Use functional patterns where possible
+
+## CI policy
+
+Never use GitHub Actions in this project. Do not create or commit `.github/workflows/` files, ever. If automation is needed, run it locally.
