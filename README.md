@@ -37,7 +37,7 @@ A minimal `merlin.toml`:
 ```toml
 [providers]
 openai = { api_key = "sk-...", model = "gpt-4-turbo" }
-anthropic = { api_key = "sk-ant-...", model = "claude-3-opus" }
+anthropic = { api_key = "sk-ant-...", model = "assistant-3-opus" }
 
 [routing]
 policy = "thompson_sampling"
@@ -208,7 +208,7 @@ Integration and property tests live in `tests/`. Unit tests are colocated with t
 
 The crate also carries a formal verification setup: `Cargo.toml` sets `[package.metadata.verus] verify = true` and declares a `verus_only` cfg, and `src/routing/bandit_verified.rs` holds the verified bandit code.
 
-Other documents in the repository: `docs/MODEL_ROUTING.md` on routing behaviour, `DEVELOPMENT_ROADMAP.md` on planned work, `SPEC_KIT.md`, `AGENTS.md`, `CLAUDE.md`, and `memory/constitution.md`.
+Other documents in the repository: `docs/MODEL_ROUTING.md` on routing behaviour, `DEVELOPMENT_ROADMAP.md` on planned work, `SPEC_KIT.md`, `AGENTS.md`, `assistant.md`, and `memory/constitution.md`.
 
 ## Roadmap
 

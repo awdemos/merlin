@@ -30,9 +30,9 @@ model = "qwen3.8-27b-uncensored-cyber-q4_k_m:latest"
 client = "openai"
 model = "gpt-4o"
 
-[targets.claude_sonnet]
+[targets.assistant_sonnet]
 client = "anthropic"
-model = "claude-3-5-sonnet-20241022"
+model = "assistant-3-5-sonnet-20241022"
 
 [routes.default]
 id = "default"
@@ -52,9 +52,9 @@ target = "qwen_ollama"
 
 [routes.cloud]
 id = "cloud"
-targets = ["gpt4", "claude_sonnet"]
+targets = ["gpt4", "assistant_sonnet"]
 
 [routes.cloud.algorithm]
 type = "epsilon_greedy"
-targets = ["gpt4", "claude_sonnet"]
+targets = ["gpt4", "assistant_sonnet"]
 epsilon = 0.15

@@ -41,7 +41,7 @@ curl -X POST http://localhost:8080/modelSelect \
   -H "Content-Type: application/json" \
   -d '{
     "messages": [{"role": "user", "content": "Explain quantum computing"}],
-    "models": ["gpt-4", "claude-3-opus", "gemini-pro"]
+    "models": ["gpt-4", "assistant-3-opus", "gemini-pro"]
   }'
 
 # OpenAI-compatible chat
@@ -84,7 +84,7 @@ Intelligently selects the best model for your input.
   "reasoning": "Strong match for Technical domain; high complexity task",
   "alternatives": [
     {
-      "model": "claude-3-opus",
+      "model": "assistant-3-opus",
       "confidence": 0.78,
       "estimated_cost": 0.015,
       "estimated_latency_ms": 2000
@@ -217,11 +217,11 @@ Create or update user preferences for personalized routing.
 {
   "user_id": "user123",
   "optimize_for": "quality",      // "quality" | "speed" | "cost" | "balanced"
-  "preferred_models": ["gpt-4", "claude-3-opus"],
+  "preferred_models": ["gpt-4", "assistant-3-opus"],
   "avoid_models": ["gpt-3.5-turbo"],
   "custom_weights": {
     "gpt-4": 1.2,
-    "claude-3-opus": 0.8
+    "assistant-3-opus": 0.8
   },
   "domain_preferences": {
     "technical": 1.5,
@@ -283,7 +283,7 @@ models = ["gpt-4", "gpt-3.5-turbo"]
 enabled = true
 api_key = "${ANTHROPIC_API_KEY}"
 base_url = "https://api.anthropic.com"
-models = ["claude-3-opus", "claude-3-sonnet"]
+models = ["assistant-3-opus", "assistant-3-sonnet"]
 ```
 
 ## Advanced Features
@@ -404,7 +404,7 @@ base_url = "http://localhost:8080"
 # Model selection
 response = requests.post(f"{base_url}/modelSelect", json={
     "messages": [{"role": "user", "content": "Write a Python function"}],
-    "models": ["gpt-4", "claude-3-opus"],
+    "models": ["gpt-4", "assistant-3-opus"],
     "tradeoff": "cost"
 })
 

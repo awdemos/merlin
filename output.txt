@@ -83,7 +83,7 @@ cargo build --release
 ```toml
 [providers]
 openai = { api_key = "sk-...", model = "gpt-4-turbo" }
-anthropic = { api_key = "sk-ant-", model = "claude-3-opus" }
+anthropic = { api_key = "sk-ant-", model = "assistant-3-opus" }
 
 [routing]
 policy = "thompson_sampling"
