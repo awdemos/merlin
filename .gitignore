@@ -2,9 +2,9 @@
 /ci/build/
 libnull.rlib
 
-# Claude Code files
-.claude/
-*.claude
+# coding-agent files
+.assistant/
+*.assistant
 
 # OpenCode files
 .opencode/

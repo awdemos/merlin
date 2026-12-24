@@ -180,7 +180,7 @@ POST /modelSelect
   "messages": [
     {"role": "user", "content": "Explain quantum computing"}
   ],
-  "models": ["gpt-4", "claude-3", "llama-3.1"],
+  "models": ["gpt-4", "assistant-3", "llama-3.1"],
   "preferences": {
     "optimize_for": "quality|speed|cost",
     "max_tokens": 1000,
@@ -194,7 +194,7 @@ Response:
   "confidence": 0.85,
   "reasoning": "High complexity query requires advanced reasoning",
   "alternatives": [
-    {"model": "claude-3", "confidence": 0.72},
+    {"model": "assistant-3", "confidence": 0.72},
     {"model": "llama-3.1", "confidence": 0.41}
   ],
   "estimated_cost": 0.006,
