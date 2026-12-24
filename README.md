@@ -1,63 +1,40 @@
-<div align="center">
+# Merlin
 
-# 🧙‍♂️ Merlin
-
-### Intelligent Multi-Provider LLM Router
+Merlin is a Rust service that sits in front of several large language model (LLM) providers and picks which one should answer each request. Provider choice is made in-process by a routing policy, so there is no extra network hop, and the policy learns from request outcomes and user feedback over time.
 
 [![Rust](https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=for-the-badge)](https://www.gnu.org/licenses/gpl-3.0)
-[![Tokio](https://img.shields.io/badge/Tokio-000000?style=for-the-badge&logo=rust&logoColor=white)]()
+[![Tokio](https://img.shields.io/badge/Tokio-000000?style=for-the-badge&logo=rust&logoColor=white)](https://tokio.rs/)
 
-**Sub-millisecond LLM prompt routing using reinforcement learning.**  
-Route every prompt to the optimal model based on latency, cost, and quality — with zero GC pauses.
+## What it does
 
-Built for [RegicideOS](https://github.com/awdemos/RegicideOS) and production AI infrastructure.
+Instead of hard-coding a model in your application, you send the request to Merlin and Merlin selects a provider. The selection is driven by a multi-armed bandit policy: each provider is an "arm", and Merlin balances exploring arms it has learned little about against exploiting the arm that has produced the best reward so far.
 
-[⚡ Quick Start](#quick-start) · [🧠 Routing Algorithms](#routing-algorithms) · [📊 Observability](#observability) · [🚀 Deployment](#deployment)
+Reward comes from two places:
 
-</div>
+- Request outcomes. A successful provider response counts as a positive reward; a failure counts as zero and Merlin fails over to the next candidate provider.
+- User feedback. Star ratings (1 to 5) are scaled to 0 to 1, weighted by feedback type (quality and overall count at full weight, speed and cost less), and adjusted by a keyword scan of the comment, so "excellent" pushes the reward up and "terrible" pulls it down. Feedback submitted to `/feedback` is applied to the arms with per-model watermarks, so a reward is never counted twice.
 
----
+Request translation between provider request and response shapes lives in `src/translation/` (OpenAI and Anthropic), and `src/clients/translating.rs` wires translation into the provider clients.
 
-## 🎯 What Merlin Does
+## Prerequisites
 
-Merlin sits between your application and multiple LLM providers. Instead of hard-coding a model choice, you send a prompt to Merlin and it **intelligently selects the best provider in real time** based on:
+- A Rust toolchain that supports the 2021 edition (see `Cargo.toml`).
+- API keys for whichever providers you configure. Merlin calls provider APIs, so the host needs outbound network access.
+- Optional: a Redis server, if you enable governance (quotas and per-application policy state).
+- Optional: Python 3, if you want the prompt-classification sidecar described below.
 
-- ⚡ **Latency** — Route to the fastest available endpoint
-- 💰 **Cost** — Prefer cheaper models for low-stakes queries
-- 🎯 **Quality** — Use premium models when accuracy matters
-- 📈 **Load** — Balance traffic across healthy providers
-
-All routing decisions happen in **under a millisecond** thanks to Rust + Tokio async.
-
----
-
-## ✨ Features
-
-| Feature | Detail |
-|---------|--------|
-| 🔌 **Multi-Provider** | OpenAI, Anthropic, Gemini, local GGUF models — all via a single endpoint |
-| 🧠 **Smart Routing** | Epsilon-greedy, Thompson sampling, UCB, and contextual bandit algorithms |
-| 📊 **Real-Time Metrics** | Latency, cost, and quality tracking per provider |
-| 🔄 **Learning from Feedback** | Star ratings + comment sentiment feed the bandit reward; request success/failure rewards are automatic |
-| 📈 **Observability** | Prometheus metrics, Jaeger tracing, Grafana dashboards |
-| 🦀 **Zero GC Pauses** | Rust + Tokio async for predictable, sub-ms routing |
-| 🔒 **Security Hardened** | Systemd service with non-root execution, memory limits, auto-restart |
-
----
-
-## ⚡ Quick Start
+## Quick start
 
 ```bash
-# Clone
 git clone https://github.com/awdemos/merlin.git
 cd merlin
-
-# Build
 cargo build --release
+```
 
-# Configure
-cat > merlin.toml << 'EOF'
+A minimal `merlin.toml`:
+
+```toml
 [providers]
 openai = { api_key = "sk-...", model = "gpt-4-turbo" }
 anthropic = { api_key = "sk-ant-...", model = "claude-3-opus" }
@@ -68,93 +45,19 @@ exploration_rate = 0.15
 
 [telemetry]
 prometheus_port = 9090
-EOF
+```
 
-# Run
+Then start the server:
+
+```bash
 ./target/release/merlin serve --port 7777 --config ./merlin.toml
 ```
 
----
+A working configuration is checked in at `merlin.toml`, with two more complete examples in `examples/governance.toml` and `examples/laya-sidecar.toml`. The command line interface is defined in `src/main.rs`; run `./target/release/merlin --help` to see the subcommands and flags your build accepts.
 
-## 🧠 Routing Algorithms
+## HTTP API
 
-Merlin implements several multi-armed bandit strategies for provider selection:
-
-### Epsilon-Greedy
-Explores random providers with probability ε, otherwise exploits the current best.
-
-```toml
-[routing]
-policy = "epsilon_greedy"
-exploration_rate = 0.10  # 10% exploration
-```
-
-### Thompson Sampling
-Bayesian approach that naturally balances exploration and exploitation based on observed reward distributions.
-
-```toml
-[routing]
-policy = "thompson_sampling"
-```
-
-### Upper Confidence Bound (UCB)
-Optimistic exploration bonus that favors under-sampled providers.
-
-### Contextual Bandit
-A per-arm LinUCB model over semantic prompt features (domain, difficulty, tool-need, sensitivity — see the laya sidecar below) that learns which model fits which kind of prompt. Cold-start spreads requests round-robin until rewards arrive; every reward updates the arm's ridge model with the features that drove the selection.
-
-### Reward Function
-Each provider arm accumulates reward from two real signals:
-
-- **Request outcomes** — a successful provider response adds a positive reward; a failure adds zero (and the router fails over to the next provider).
-- **User feedback** — star ratings (1–5) are scaled to 0–1, weighted by feedback type (quality and overall count at full weight, speed and cost less), and adjusted by a keyword sentiment scan of the comment ("excellent" pushes the reward up, "terrible" pulls it down). Feedback submitted to `/feedback` is applied to the bandit arms with per-model watermarks, so rewards are never double-counted.
-
-> **Note:** the contextual bandit and `llm_classifier` consume features from the
-> laya sidecar (below). Without it, the bandit falls back to a degraded
-> prompt-length signal and the classifier falls back to a pure length
-> heuristic — both work, but with much less discrimination.
-
----
-
-## 🧬 Semantic Routing with the Laya Sidecar
-
-Merlin can classify every prompt semantically before routing by talking to a
-small sidecar service that wraps [laya](https://pypi.org/project/laya/) — a
-non-autoregressive decision engine (~33 ms per prompt on GPU, 100+ languages).
-The sidecar replaces Merlin's old length-based heuristics with real signal:
-
-| Signal | Type | Drives |
-|--------|------|--------|
-| `domain` | choice (code, math, writing, factual, data, chitchat) | contextual bandit context vector |
-| `difficulty` | score 0–1 | `llm_classifier` strong/weak split, bandit context |
-| `is_sensitive` | probability | forces `llm_classifier` to the strong model ≥ 0.7 |
-| `needs_tools` | probability | bandit context |
-| `jailbreak` / `prompt_injection` | probability | pre-request guard (HTTP 400) |
-
-### Quick Start
-
-```bash
-# 1. Start the sidecar (downloads laya checkpoints on first run)
-pip install -r sidecar/requirements.txt
-python sidecar/app.py --port 8765
-
-# 2. Point Merlin at it
-./target/release/merlin serve --config examples/laya-sidecar.toml
-```
-
-Everything is config-gated and **fail-open**: if the sidecar is down, slow, or
-returns garbage, Merlin logs a warning and falls back to prompt-length
-heuristics — routing never breaks because the classifier did. Prompt features
-are cached per Merlin process (default 512 entries, 300 s TTL). Set
-`guard_enabled = true` to block jailbreak/injection prompts with HTTP 400
-before any provider is contacted. See `sidecar/README.md` for the HTTP API and
-`examples/laya-sidecar.toml` for the full `[features]` configuration.
-
----
-
-## 📡 API
-
-### Chat Endpoint
+Chat:
 
 ```bash
 curl -X POST http://localhost:7777/chat \
@@ -171,89 +74,75 @@ curl -X POST http://localhost:7777/chat \
 }
 ```
 
-The model is chosen per-prompt by the routing policy; if the selected
-provider fails, Merlin automatically fails over to the next candidate. Pass
-`session_id` to `/feedback` to rate the response and teach the router.
+The model is chosen per prompt by the routing policy, and if the selected provider fails Merlin fails over to the next candidate. Pass the returned `session_id` to `/feedback` to rate the response and teach the router.
 
-### Health & Metrics
+Health and metrics:
 
 ```bash
 curl http://localhost:7777/health
 curl http://localhost:7777/metrics
 ```
 
----
-
-## 📊 Observability
-
-Merlin exports Prometheus-compatible metrics and Jaeger traces out of the box:
-
-| Metric | Description |
-|--------|-------------|
-| `merlin_requests_total` | Total requests routed |
-| `merlin_latency_ms` | p50/p95/p99 latency per provider |
-| `merlin_cost_usd` | Estimated cost per provider |
-| `merlin_reward_score` | Average reward per provider |
-
-**Grafana dashboard included** in `dashboards/`.
-
----
-
-## 🚀 Deployment
-
-### Systemd Service (Production)
+With governance enabled, the OpenAI-compatible endpoint is also available:
 
 ```bash
-# Build and install
-cargo build --release
-sudo ./scripts/install-systemd.sh
-
-# Manage
-sudo systemctl enable --now merlin
-sudo systemctl status merlin
-journalctl -u merlin -f
+curl -X POST http://localhost:7777/v1/chat/completions \
+  -H "Authorization: Bearer mrl_live_..." \
+  -H "Content-Type: application/json" \
+  -d '{"model": "default", "messages": [{"role": "user", "content": "hello"}]}'
 ```
 
-Service features:
-- 🔒 Non-root execution with restricted permissions
-- 📊 Memory limits and CPU scheduling
-- 🔄 Auto-restart on failure
-- 📝 Native journald logging
+## Routing policies
 
-### Configuration Files
+The policies implemented in `src/routing/` are:
+
+| Policy | Source | What it does |
+|--------|--------|--------------|
+| Random | `random.rs` | Picks a provider at random. Useful as a baseline and for cold start. |
+| Passthrough | `passthrough.rs` | Ignores the bandit and always uses the configured provider. |
+| Epsilon-greedy | `epsilon_greedy.rs` | With probability epsilon picks a random provider, otherwise picks the current best. Set it with `exploration_rate`. |
+| Thompson sampling | `thompson.rs` | Keeps a probability distribution over each arm's reward and samples from it. Explores more where it is less certain, less where it is not. |
+| UCB (upper confidence bound) | `ucb.rs` | Adds an optimistic bonus to arms that have been sampled few times, so under-used providers get tried. |
+| Contextual bandit | `contextual.rs` | Runs a per-arm LinUCB model: a linear model with ridge regression over a feature vector describing the prompt, so the choice can depend on what kind of prompt it is. Cold start spreads requests round-robin until rewards arrive; each reward updates the arm's ridge model with the features that drove the selection. |
+| Verified bandit | `bandit_verified.rs` | Bandit variant used with the formal verification setup described under Development. |
+
+`src/routing/classifier.rs` provides a prompt classifier used to split traffic between stronger and weaker models.
+
+## Prompt features and the laya sidecar
+
+The contextual bandit and the classifier both want to know things about the prompt beyond its length. Merlin can get those signals from a small sidecar service in `sidecar/` that wraps the `laya` decision engine.
+
+| Signal | Type | Drives |
+|--------|------|--------|
+| `domain` | choice (code, math, writing, factual, data, chitchat) | contextual bandit context vector |
+| `difficulty` | score 0 to 1 | classifier strong/weak split, bandit context |
+| `is_sensitive` | probability | forces the classifier to the strong model at 0.7 and above |
+| `needs_tools` | probability | bandit context |
+| `jailbreak` / `prompt_injection` | probability | pre-request guard |
+
+```bash
+pip install -r sidecar/requirements.txt
+python sidecar/app.py --port 8765
+./target/release/merlin serve --config examples/laya-sidecar.toml
+```
+
+The sidecar is optional and fail-open: if it is unreachable, slow, or returns something unusable, Merlin logs a warning and falls back to length-based heuristics rather than refusing to route. Prompt features are cached per process (512 entries, 300 second TTL by default). Set `guard_enabled = true` to block jailbreak and injection prompts with HTTP 400 before any provider is contacted. See `sidecar/README.md` for the HTTP API and `examples/laya-sidecar.toml` for the full `[features]` configuration.
+
+## Configuration
 
 | File | Purpose |
 |------|---------|
-| `/etc/merlin/merlin.toml` | Main configuration |
-| `/etc/merlin/merlin.env` | Environment variables |
-| `/etc/systemd/system/merlin.service` | Service definition |
+| `merlin.toml` | Main configuration file at the repository root |
+| `config/performance.toml` | Performance-related settings |
+| `examples/governance.toml` | Full governance configuration |
+| `examples/laya-sidecar.toml` | Sidecar and prompt-feature configuration |
+| `capabilities.toml` | Declared provider capabilities |
 
----
+`src/config.rs` is the authoritative definition of what each key means.
 
-## 🏗️ Architecture
+## Governance
 
-```
-┌─────────────┐     ┌─────────────┐     ┌─────────────┐
-│   Client    │────▶│   Merlin    │────▶│  Provider   │
-│  (Your App) │◀────│   Router    │◀────│   (LLM)     │
-└─────────────┘     └──────┬──────┘     └─────────────┘
-                           │
-              ┌────────────┼────────────┐
-              ▼            ▼            ▼
-        ┌─────────┐  ┌─────────┐  ┌─────────┐
-        │ Metrics │  │  Traces │  │  Cache  │
-        │(Prom)   │  │(Jaeger) │  │ (Redis) │
-        └─────────┘  └─────────┘  └─────────┘
-```
-
----
-
-## 🛡️ Governance Suite (per-app policy gate)
-
-Governance turns merlin into a multi-tenant policy gateway: applications
-authenticate with `mrl_live_…` tokens, per-app policies restrict which
-targets may serve them, quotas cap requests-per-minute and daily spend,
-and a fail-closed gate keeps sensitive traffic on local infrastructure.
+Governance turns Merlin into a per-application policy gateway. The implementation is in `src/governance/`: `apps.rs` holds application records and tokens, `detect.rs` classifies request sensitivity, and `gate.rs` decides whether a request is allowed.
 
 ```bash
 # 1. Enable in merlin.toml
@@ -266,63 +155,83 @@ merlin app create --id myapp --name "My App"
 merlin app policy --id myapp --locality local_only --max-rpm 60 \
     --max-spend-day 20 --sensitive-local-only
 merlin app token issue --id myapp
-
-# 3. Call with the token
-curl -X POST http://localhost:7777/v1/chat/completions \
-  -H "Authorization: Bearer mrl_live_…" \
-  -H "Content-Type: application/json" \
-  -d '{"model": "default", "messages": [{"role": "user", "content": "hello"}]}'
 ```
 
-Policy enforcement order: authenticate (401) → route allowlist (403) → quotas (429) → sensitivity
-(sidecar `is_sensitive`, falling back to a built-in local detector) → eligibility gate (403 with
-self-explaining conflicts). When sensitivity cannot be determined the gate fails **closed** and
-applies the strictest policy; routing-side classification stays fail-open as before. Aggregate
-(non-streamed) responses include a `merlin_trace` object recording the decision.
+Applications authenticate with an issued `mrl_live_...` token, a per-application policy restricts which targets may serve them, quotas cap requests per minute and daily spend, and the gate fails closed for sensitive traffic when sensitivity cannot be determined. Enforcement order and status codes: authenticate (401), route allowlist (403), quotas (429), sensitivity (sidecar `is_sensitive`, falling back to a built-in local detector), then eligibility (403 with self-explaining conflicts). Routing-side classification stays fail-open as before. Aggregate, non-streamed responses include a `merlin_trace` object recording the decision.
 
-Notes:
-- Apps with a daily spend cap can only route to targets that declare
-  `price_input`/`price_output` (fail-closed).
-- Spend accounting charges aggregate and streamed responses (stream usage
-  is accumulated from usage events and charged when the stream ends;
-  `merlin_trace` remains aggregate-only by design — injecting non-standard
-  events would break OpenAI SSE clients).
-- Denials are counted in `merlin_governance_denials_total{code}` and
-  include an `error.conflicts` list explaining the denial.
-- Governance denials use a string `error.code` (e.g. `"policy_denied"`);
-  legacy error responses (upstream failures) use a numeric `code` — check
-  the shape before reading it.
-- See `examples/governance.toml` for a full config.
+Two details worth knowing:
 
----
+- Applications with a daily spend cap can only be routed to targets that declare `price_input` and `price_output`, because spend cannot be accounted for otherwise.
+- Streamed responses are charged from usage events accumulated during the stream and charged when the stream ends. The trace object is aggregate-only by design, because adding non-standard events to a server-sent events (SSE) stream breaks standard OpenAI clients.
 
-## 🗺️ Roadmap
+Denials are counted in `merlin_governance_denials_total{code}` and include an `error.conflicts` list explaining the rejection. Governance denials use a string `error.code` (for example `"policy_denied"`), while legacy error responses such as upstream failures use a numeric `code`, so check the shape before reading it.
+
+Start from `examples/governance.toml`, and see `tests/governance_test.rs`, `tests/governed_engine_test.rs`, and `tests/gate_property_test.rs` for expected behaviour.
+
+## Observability
+
+Merlin depends on `prometheus`, `opentelemetry`, `opentelemetry_sdk`, and `opentelemetry-prometheus`, so metrics are exposed in Prometheus format and traces are exported through OpenTelemetry.
+
+| Metric | Description |
+|--------|-------------|
+| `merlin_requests_total` | Total requests routed |
+| `merlin_latency_ms` | p50/p95/p99 latency per provider |
+| `merlin_cost_usd` | Estimated cost per provider |
+| `merlin_reward_score` | Average reward per provider |
+
+`src/metrics/mod.rs` defines the exported names; read it rather than a document if you are building dashboards or alerts.
+
+A Grafana dashboard is checked in at `k8s/grafana-dashboards/dashboard.json`, with a matching Prometheus configuration at `k8s/prometheus-config.yaml`.
+
+## Deployment
+
+### systemd
+
+`docs/systemd/README.md` contains the unit file and the install steps for running Merlin as a systemd service.
+
+### Containers
+
+`Dockerfile` builds the service image. `docker/README.md` covers running it.
+
+### Kubernetes
+
+`k8s/README.md` documents the manifests in `k8s/`: namespace, service account, secret, config map, deployment, service, network policy, Prometheus configuration, Grafana dashboard, and a Horizontal Pod Autoscaler (HPA) definition.
+
+## Development
+
+```bash
+cargo build --release
+cargo test
+```
+
+Integration and property tests live in `tests/`. Unit tests are colocated with the code they cover, for example `src/features_tests.rs` and `src/routing/contextual_tests.rs`.
+
+The crate also carries a formal verification setup: `Cargo.toml` sets `[package.metadata.verus] verify = true` and declares a `verus_only` cfg, and `src/routing/bandit_verified.rs` holds the verified bandit code.
+
+Other documents in the repository: `docs/MODEL_ROUTING.md` on routing behaviour, `DEVELOPMENT_ROADMAP.md` on planned work, `SPEC_KIT.md`, `AGENTS.md`, `CLAUDE.md`, and `memory/constitution.md`.
+
+## Roadmap
 
 - [x] Multi-provider routing
-- [x] Epsilon-greedy & Thompson sampling
+- [x] Epsilon-greedy and Thompson sampling
 - [x] Prometheus metrics
-- [x] Systemd service deployment
 - [x] Automatic provider failover
 - [ ] TensorRT-LLM backend for local GPU inference
 - [ ] Dynamic model warm/cold pool management
 - [ ] Distributed routing cluster (Raft consensus)
 - [ ] Circuit breakers per provider
 
----
+Planned work is tracked in `DEVELOPMENT_ROADMAP.md`.
 
-## 🤝 Contributing
+## Contributing
 
-Contributions welcome! Areas of interest:
+Contributions are welcome. Useful areas:
 
-- Additional routing algorithms (UCB, EXP3)
-- New provider backends (Azure OpenAI, Bedrock, Vertex)
-- Performance benchmarks and profiling
-- Grafana dashboard improvements
+- Additional routing policies
+- Additional provider backends
+- Benchmarks and profiling
+- Dashboard and alerting improvements
 
----
+## License
 
-<div align="center">
-
-**© 2026 Andrew White · RegicideOS Project · GPL v3**
-
-</div>
+GPL-3.0. See `LICENSE`.
