@@ -1,5 +1,12 @@
 # Merlin
 
+<!-- product-intro-video -->
+<video src="https://github.com/awdemos/merlin/releases/download/intro-video/awdemos-merlin-intro.mp4" controls muted width="100%"></video>
+
+<p align="center"><a href="https://github.com/awdemos/merlin/releases/download/intro-video/awdemos-merlin-intro.mp4">Watch or download the intro video (MP4)</a> | <a href="https://github.com/awdemos/merlin/releases/download/intro-video/awdemos-merlin-poster.jpg">Poster image</a></p>
+<!-- /product-intro-video -->
+
+
 Merlin is a Rust service that sits in front of several large language model (LLM) providers and picks which one should answer each request. Provider choice is made in-process by a routing policy, so there is no extra network hop, and the policy learns from request outcomes and user feedback over time.
 
 [![Rust](https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
