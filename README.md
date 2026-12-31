@@ -1,5 +1,7 @@
 # Merlin
 
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/awdemos)
+
 Merlin is a Rust service that sits in front of several large language model (LLM) providers and picks which one should answer each request. Provider choice is made in-process by a routing policy, so there is no extra network hop, and the policy learns from request outcomes and user feedback over time.
 
 [![Rust](https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
